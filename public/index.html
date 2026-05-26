@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Моя сетевая игра</title>
+  <style>
+    body {
+      margin: 0;
+      background: #222;
+      color: white;
+      font-family: -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    h1 { margin: 14px; font-size: 20px; }
+    canvas { background: #fff; border: 2px solid #555; }
+    .hint { margin: 10px; opacity: 0.7; font-size: 14px; text-align: center; }
+  </style>
+</head>
+<body>
+  <h1>Двигай свой квадрат стрелками клавиатуры</h1>
+  <canvas id="game" width="800" height="600"></canvas>
+  <div class="hint">
+    Открой эту же страницу в другой вкладке браузера —<br>
+    и увидишь второго игрока, который тоже умеет ходить.
+  </div>
+
+  <!-- Клиентская библиотека Socket.IO. Сервер сам её раздаёт по этому адресу. -->
+  <script src="/socket.io/socket.io.js"></script>
+
+  <script>
+    // ============================================================
+    // Клиент сетевой игры. Работает в браузере.
+    // ============================================================
+
+    // Подключаемся к серверу (по тому же адресу, откуда пришла страница)
+    const socket = io();
+
+    // Берём наш canvas и "контекст" — кисть, которой будем рисовать
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+
+    // Здесь будем хранить всех игроков. Сервер регулярно их присылает.
+    let players = {};
+
+    // Когда от сервера приходит обновлённый список игроков — сохраняем и перерисовываем
+    socket.on('players', (data) => {
+      players = data;
+      draw();
+    });
+
+    // Функция, которая рисует всё поле заново
+    function draw() {
+      // Стираем всё, что было
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Рисуем каждого игрока как цветной квадратик 30x30
+      for (const id in players) {
+        const p = players[id];
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 30, 30);
+
+        // У своего собственного квадрата рисуем чёрную рамку,
+        // чтобы было видно, кто из них ТЫ
+        if (id === socket.id) {
+          ctx.strokeStyle = 'black';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(p.x, p.y, 30, 30);
+        }
+      }
+    }
+
+    // Слушаем нажатия стрелок и двигаем СВОЕГО игрока
+    document.addEventListener('keydown', (e) => {
+      const me = players[socket.id];
+      if (!me) return; // на всякий случай: вдруг ещё не пришёл список
+
+      const step = 10; // на сколько пикселей шагает квадрат за одно нажатие
+
+      // Двигаем, при этом не даём выйти за границы поля
+      if (e.key === 'ArrowUp')    me.y = Math.max(0, me.y - step);
+      if (e.key === 'ArrowDown')  me.y = Math.min(canvas.height - 30, me.y + step);
+      if (e.key === 'ArrowLeft')  me.x = Math.max(0, me.x - step);
+      if (e.key === 'ArrowRight') me.x = Math.min(canvas.width - 30, me.x + step);
+
+      // Сообщаем серверу новое положение — он разошлёт всем остальным
+      socket.emit('move', { x: me.x, y: me.y });
+    });
+  </script>
+</body>
+</html>
